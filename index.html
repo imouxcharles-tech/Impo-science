@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Undercover – Version Collège Scientifique</title>
+
+  <style>
+    /* ---- FOND SCIENTIFIQUE FIXE ---- */
+    body {
+      font-family: "Segoe UI", sans-serif;
+      max-width: 900px;
+      margin: auto;
+      padding: 20px;
+      color: #e8f0ff;
+
+      background: url('/mnt/data/daa99cf7-7e9b-409d-9462-ff90a998b777.png') no-repeat center center fixed;
+      background-size: cover;
+    }
+
+    /* ---- TITRES ---- */
+    h1, h2 {
+      text-align: center;
+      color: #cbe6ff;
+      text-shadow: 0 0 10px #4fb8ff;
+      backdrop-filter: blur(2px);
+      padding: 5px;
+      border-radius: 8px;
+    }
+    h1::before { content:"🔬 "; }
+    h2::before { content:"⚗️ "; }
+
+    /* ---- CARTES / BLOCS ---- */
+    .section {
+      margin: 20px 0;
+      padding: 20px;
+      background: rgba(0, 20, 40, 0.7);
+      border: 1px solid #4fb8ff;
+      border-radius: 10px;
+      box-shadow: 0 0 15px rgba(79,184,255,0.3);
+      backdrop-filter: blur(6px);
+      transition: transform 0.3s;
+    }
+    .section:hover {
+      transform: scale(1.02);
+    }
+
+    /* ---- BOUTONS ---- */
+    button {
+      margin: 8px 0;
+      padding: 10px 15px;
+      border: none;
+      border-radius: 8px;
+      background: #1780ff;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 0 10px #1780ff;
+      transition: 0.2s;
+    }
+    button:hover {
+      background: #1ba0ff;
+      box-shadow: 0 0 15px #46c3ff;
+    }
+
+    /* ---- LISTES / ITEMS ---- */
+    li {
+      margin: 5px 0;
+      padding: 5px;
+      border-left: 3px solid #46c3ff;
+      background: rgba(0, 60, 120, 0.4);
+      list-style-type: none;
+      backdrop-filter: blur(3px);
+    }
+
+    /* ---- INPUT ---- */
+    input {
+      padding: 5px;
+      border-radius: 5px;
+      border: 1px solid #4fb8ff;
+      background: rgba(255,255,255,0.15);
+      color: white;
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+
+<body>
+
+<h1>Undercover – Version Collège Scientifique</h1>
+
+<!-- CONFIGURATION -->
+<div id="page-setup" class="section">
+  <h2>Configurer la partie</h2>
+  <label>Nombre de joueurs :
+    <input type="number" id="numPlayers" min="3" value="4">
+  </label><br><br>
+
+  <label>Nombre Undercover :
+    <input type="number" id="numUndercover" min="1" value="1">
+  </label><br><br>
+
+  <label>Nombre Mr. White :
+    <input type="number" id="numMrWhite" min="0" value="1">
+  </label><br><br>
+
+  <button id="startBtn">Démarrer</button>
+</div>
+
+<!-- DISTRIBUTION DES RÔLES -->
+<div id="page-roles" class="section hidden">
+  <h2>Distribution des rôles</h2>
+  <ul id="playersList"></ul>
+  <button id="revealNextPlayer">Afficher rôle joueur suivant</button>
+
+  <div id="roleReveal" class="hidden">
+    <p id="roleInfo"></p>
+    <button id="nextReveal">OK</button>
+  </div>
+</div>
+
+<!-- TOUR D'INDICES + VOTE -->
+<div id="page-round" class="section hidden">
+  <h2>Tour d'indices & vote</h2>
+
+  <button id="startClues">Donner vos indices</button>
+  <ul id="cluesList"></ul>
+
+  <div id="voteArea" class="hidden">
+    <label>Numéro joueur à éliminer :
+      <input type="number" id="voteInput" min="1">
+    </label>
+    <button id="submitVote">Valider le vote</button>
+  </div>
+</div>
+
+<!-- RÉSULTAT -->
+<div id="page-result" class="section hidden">
+  <h2>Résultat</h2>
+  <p id="resultText"></p>
+  <button id="nextRoundBtn">Tour suivant / Nouvelle partie</button>
+</div>
+
+<!-- SONS -->
+<audio id="soundReveal" src="https://www.soundjay.com/button/sounds/button-3.mp3"></audio>
+<audio id="soundVote" src="https://www.soundjay.com/button/sounds/button-09.mp3"></audio>
+
+<script>
+  const wordPairs = [
+    ["cellule", "organisme"], ["atome", "molécule"], ["énergie", "force"],
+    ["gravité", "masse"], ["matière", "volume"], ["réaction", "composé chimique"],
+    ["élément", "minéral"], ["planète", "orbite"], ["étoile", "galaxie"],
+    ["lumière", "onde"], ["électricité", "magnétisme"], ["chaleur", "température"]
+  ];
+
+  let players = [];
+  let currentReveal = 0;
+
+  function showPage(id) {
+    document.querySelectorAll('.section').forEach(s => s.classList.add('hidden'));
+    document.getElementById(id).classList.remove('hidden');
+  }
+
+  function playSound(id) {
+    document.getElementById(id).play();
+  }
+
+  document.getElementById('startBtn').onclick = () => {
+    const n = parseInt(document.getElementById('numPlayers').value);
+    const nUnder = parseInt(document.getElementById('numUndercover').value);
+    const nWhite = parseInt(document.getElementById('numMrWhite').value);
+
+    if (n < 3 || nUnder + nWhite >= n) {
+      alert("Paramètres invalides.");
+      return;
+    }
+
+    players = [];
+    for (let i = 1; i <= n; i++)
+      players.push({ id: i, role: "Civil", word: null, alive: true });
+
+    const roles = [];
+    for (let i = 0; i < nUnder; i++) roles.push("Undercover");
+    for (let i = 0; i < nWhite; i++) roles.push("MrWhite");
+    while (roles.length < n) roles.push("Civil");
+    roles.sort(() => Math.random() - 0.5);
+
+    players.forEach((p, i) => p.role = roles[i]);
+
+    const pair = wordPairs[Math.floor(Math.random() * wordPairs.length)];
+    const civilian = pair[0], undercover = pair[1];
+
+    players.forEach(p => {
+      if (p.role === "Civil") p.word = civilian;
+      else if (p.role === "Undercover") p.word = undercover;
+      else p.word = null;
+    });
+
+    const ul = document.getElementById('playersList');
+    ul.innerHTML = "";
+    players.forEach(p => ul.innerHTML += `<li>Joueur ${p.id}</li>`);
+
+    currentReveal = 0;
+    showPage('page-roles');
+  };
+
+  document.getElementById('revealNextPlayer').onclick = () => {
+    if (currentReveal >= players.length) {
+      showPage('page-round');
+      return;
+    }
+    const p = players[currentReveal++];
+    document.getElementById('roleInfo').textContent =
+      `Joueur ${p.id} — rôle : ${p.role}` +
+      (p.word ? `, mot : ${p.word}` : ", pas de mot");
+
+    document.getElementById('roleReveal').classList.remove('hidden');
+    playSound('soundReveal');
+  };
+
+  document.getElementById('nextReveal').onclick =
+    () => document.getElementById('roleReveal').classList.add('hidden');
+
+  document.getElementById('startClues').onclick = () => {
+    document.getElementById('cluesList').innerHTML = "";
+    players.filter(p => p.alive).forEach(p => {
+      const clue = prompt(`Joueur ${p.id}${p.word ? ` (mot: ${p.word})` : ""} — mot-indice:`) || "";
+      document.getElementById('cluesList').innerHTML += `<li>Joueur ${p.id}: ${clue}</li>`;
+    });
+    document.getElementById('voteArea').classList.remove('hidden');
+  };
+
+  document.getElementById('submitVote').onclick = () => {
+    const v = parseInt(document.getElementById('voteInput').value);
+    const victim = players.find(p => p.id === v && p.alive);
+
+    if (!victim) {
+      alert("Joueur invalide");
+      return;
+    }
+
+    victim.alive = false;
+    playSound('soundVote');
+
+    let txt = `Joueur ${victim.id} éliminé — rôle : ${victim.role}.\n`;
+    const alive = players.filter(p => p.alive);
+
+    const aliveUnder = alive.filter(p => p.role === "Undercover").length;
+    const aliveWhite = alive.filter(p => p.role === "MrWhite").length;
+    const aliveCivil = alive.filter(p => p.role === "Civil").length;
+
+    if (aliveUnder + aliveWhite === 0)
+      txt += "Civils gagnent !";
+    else if (aliveUnder + aliveWhite >= 1 && aliveCivil <= 1)
+      txt += "Infiltrés gagnent !";
+    else
+      txt += "Prochain tour.";
+
+    document.getElementById('resultText').textContent = txt;
+    showPage('page-result');
+  };
+
+  document.getElementById('nextRoundBtn').onclick =
+    () => showPage('page-setup');
+</script>
+
+</body>
+  </html>
